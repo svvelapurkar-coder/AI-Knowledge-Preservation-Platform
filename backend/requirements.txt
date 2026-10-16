@@ -38,3 +38,5 @@ rank-bm25
 rapidocr-onnxruntime
 
 pytest
+
+pymupdf

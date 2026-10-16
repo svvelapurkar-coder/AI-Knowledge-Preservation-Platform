@@ -1,0 +1,4 @@
+In backend --> .\venv\Scripts\Activate.ps1 
+cd E:\AI-Knowledge-Preservation-Platform\backend
+main folder--> python -m uvicorn app.main:app --reload
+Frontend --> npm run dev

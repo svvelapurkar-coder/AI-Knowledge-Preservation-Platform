@@ -17,6 +17,7 @@ __pycache__/
 !.env.example
 *.pem
 *.key
+env.py
 
 # Frontend dependencies and build output
 node_modules/
@@ -34,3 +35,19 @@ storage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Vite / Bundler caches
+.vite/
+.turbo/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
