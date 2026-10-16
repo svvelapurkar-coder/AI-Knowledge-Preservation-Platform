@@ -19,6 +19,10 @@ class DocumentResponse(BaseModel):
     content_type: str | None
     description: str | None
     status: str
+    extraction_status: str | None = None
+    extraction_error: str | None = None
+    extracted_at: datetime | None = None
+    extracted_text: str | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -841,3 +841,31 @@ td {
   color: #dc2626 !important;
 }
 
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.status-completed {
+  color: #166534;
+  background-color: #dcfce7;
+}
+
+.status-pending {
+  color: #92400e;
+  background-color: #fef3c7;
+}
+
+.status-failed {
+  color: #991b1b;
+  background-color: #fee2e2;
+}
+
+.status-unknown {
+  color: #475569;
+  background-color: #e2e8f0;
+}

@@ -1,7 +1,7 @@
 from app.models.document_content import DocumentContent
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models.document import Document
@@ -95,3 +95,42 @@ def save_document_content(
 
     db.flush()
     return content
+
+def get_document_statistics(db: Session) -> dict[str, int]:
+    statement = (
+        select(
+            func.count(Document.id).label("total_documents"),
+            func.count(
+                case(
+                    (DocumentContent.extraction_status == "completed", 1)
+                )
+            ).label("completed"),
+            func.count(
+                case(
+                    (DocumentContent.extraction_status == "failed", 1)
+                )
+            ).label("failed"),
+            func.count(
+                case(
+                    (
+                        (DocumentContent.id.is_(None))
+                        | (DocumentContent.extraction_status == "pending"),
+                        1,
+                    )
+                )
+            ).label("pending"),
+        )
+        .outerjoin(
+            DocumentContent,
+            DocumentContent.document_id == Document.id,
+        )
+    )
+
+    result = db.execute(statement).one()
+
+    return {
+        "total_documents": result.total_documents,
+        "completed": result.completed,
+        "failed": result.failed,
+        "pending": result.pending,
+    }

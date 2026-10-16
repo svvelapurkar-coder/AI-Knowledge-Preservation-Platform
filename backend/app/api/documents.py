@@ -15,11 +15,42 @@ from app.core.database import get_db
 from app.repositories.document_repository import (
     create_document,
     get_document_by_id,
+    get_document_statistics,
     get_documents,
 )
 from app.schemas.document import DocumentCreate, DocumentResponse
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
+
+def to_document_response(document) -> DocumentResponse:
+    content = document.content
+
+    return DocumentResponse(
+        id=document.id,
+        title=document.title,
+        original_filename=document.original_filename,
+        content_type=document.content_type,
+        description=document.description,
+        status=document.status,
+        extraction_status=content.extraction_status if content else None,
+        extraction_error=content.extraction_error if content else None,
+        extracted_at=content.extracted_at if content else None,
+        extracted_text=content.extracted_text if content else None,
+        created_at=document.created_at,
+        updated_at=document.updated_at,
+    )
+
+@router.get("/stats")
+def get_document_statistics_endpoint(
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    try:
+        return get_document_statistics(db)
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to retrieve document statistics.",
+        ) from exc
 
 
 @router.post(
@@ -129,7 +160,8 @@ def list_documents_endpoint(
     db: Session = Depends(get_db),
 ) -> list[DocumentResponse]:
     try:
-        return get_documents(db, limit=limit, offset=offset)
+        documents = get_documents(db, limit=limit, offset=offset)
+        return [to_document_response(document) for document in documents]
     except SQLAlchemyError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -156,4 +188,4 @@ def get_document_endpoint(
             detail="Document not found.",
         )
 
-    return document
+    return to_document_response(document)

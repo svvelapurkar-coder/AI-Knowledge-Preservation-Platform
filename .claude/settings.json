@@ -1,0 +1,17 @@
+{
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-536c438b5d68eb52-ee656f-213bb25e",
+    "ANTHROPIC_BASE_URL": "http://localhost:20128/v1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "oc/deepseek-v4-flash-free",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "cf/@cf/zai-org/glm-4.7-flash",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "nvidia/minimaxai/minimax-m2.7",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "free-stack"
+  },
+  "model": "opus",
+
+  "statusLine": {
+    "type": "command",
+    "command": "node \"C:\\Users\\svvel\\.claude\\statusline.js\""
+  }
+}

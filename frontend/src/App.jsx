@@ -3,6 +3,19 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
+function getExtractionStatusClass(status) {
+  switch (status?.toLowerCase()) {
+    case 'completed':
+      return 'status-completed'
+    case 'pending':
+      return 'status-pending'
+    case 'failed':
+      return 'status-failed'
+    default:
+      return 'status-unknown'
+  }
+}
+
 const navigation = [
   { label: 'Overview', icon: '◫' },
   { label: 'Documents', icon: '▤' },
@@ -18,6 +31,15 @@ function App() {
   const [isUploading, setIsUploading] = useState(false)
   const [uploadMessage, setUploadMessage] = useState('')
   const [uploadError, setUploadError] = useState('')
+  const [documentStats, setDocumentStats] = useState({
+    total_documents: 0,
+    completed: 0,
+    failed: 0,
+    pending: 0,
+  })
+  const [selectedDocument, setSelectedDocument] = useState(null)
+  const [isLoadingDetails, setIsLoadingDetails] = useState(false)
+  const [detailsError, setDetailsError] = useState('') 
 
   useEffect(() => {
     async function loadDocuments() {
@@ -43,26 +65,67 @@ function App() {
     }
 
     loadDocuments()
+    refreshDocumentStats()
   }, [])
 
   async function refreshDocuments() {
-      try {
-        const response = await fetch('/api/documents?limit=100&offset=0')
+    try {
+      const response = await fetch('/api/documents?limit=100&offset=0')
 
-        if (!response.ok) {
-          throw new Error(`API returned HTTP ${response.status}`)
-        }
-
-        const data = await response.json()
-        setDocuments(data)
-        setApiStatus('Connected')
-        setApiError('')
-      } catch (error) {
-        console.error('Failed to refresh documents:', error)
-        setApiStatus('Connection failed')
-        setApiError('Could not refresh the document library.')
+      if (!response.ok) {
+        throw new Error(`API returned HTTP ${response.status}`)
       }
+
+      const data = await response.json()
+
+      setDocuments(data)
+      setApiStatus('Connected')
+      setApiError('')
+
+      await refreshDocumentStats()
+    } catch (error) {
+      console.error('Failed to refresh documents:', error)
+      setApiStatus('Connection failed')
+      setApiError('Could not refresh the document library.')
     }
+  }
+
+  async function refreshDocumentStats() {
+    try {
+      const response = await fetch('/api/documents/stats')
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch document statistics')
+      }
+
+      const data = await response.json()
+      setDocumentStats(data)
+    } catch (error) {
+      console.error('Error fetching document statistics:', error)
+    }
+  }
+  
+  async function handleViewDetails(documentId) {
+    setIsLoadingDetails(true)
+    setDetailsError('')
+    setSelectedDocument(null)
+
+    try {
+      const response = await fetch(`/api/documents/${documentId}`)
+
+      if (!response.ok) {
+        throw new Error(`Failed to load details (HTTP ${response.status})`)
+      }
+
+      const data = await response.json()
+      setSelectedDocument(data)
+    } catch (error) {
+      console.error('Failed to load document details:', error)
+      setDetailsError(error.message || 'Could not load document details.')
+    } finally {
+      setIsLoadingDetails(false)
+    }
+  }
 
   async function handleUpload(event) {
       const file = event.target.files?.[0]
@@ -118,11 +181,13 @@ function App() {
 
 
 
-  const documentCount = documents.length
-
-  const [activePage, setActivePage] = useState('Overview')
   
+  const [activePage, setActivePage] = useState('Overview')
   const [searchQuery, setSearchQuery] = useState('')
+  const documentCount = documentStats.total_documents
+  const processedCount = documentStats.completed
+  const failedCount = documentStats.failed
+  const pendingCount = documentStats.pending
 
   const stats = [
     {
@@ -133,20 +198,20 @@ function App() {
     },
     {
       label: 'Successfully processed',
-      value: '—',
+      value: processedCount,
       note: 'Extraction status not yet exposed',
       icon: '✓',
     },
     {
       label: 'Failed extractions',
-      value: '—',
-      note: 'Extraction status not yet exposed',
+      value: failedCount,
+      note: 'Documents with extraction errors',
       icon: '!',
     },
     {
       label: 'Pending processing',
-      value: '—',
-      note: 'Extraction status not yet exposed',
+      value: pendingCount,
+      note: 'Pending or missing extraction status',
       icon: '◷',
     },
   ]
@@ -394,6 +459,146 @@ function App() {
                 />
               </div>
 
+              
+              {(isLoadingDetails || detailsError || selectedDocument) && (
+                <section
+                  className="documents-panel"
+                  style={{ margin: '0 24px 24px', padding: '24px' }}
+                  aria-live="polite"
+                >
+                  <div className="panel-header">
+                    <div>
+                      <h2>Document details</h2>
+                      <p>Metadata and extracted content from the backend.</p>
+                    </div>
+
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => {
+                        setSelectedDocument(null)
+                        setDetailsError('')
+                      }}
+                    >
+                      Close details
+                    </button>
+                  </div>
+
+                  {isLoadingDetails ? (
+                    <p>Loading document details...</p>
+                  ) : detailsError ? (
+                    <p role="alert">{detailsError}</p>
+                  ) : selectedDocument ? (
+                    <div>
+                      <p>
+                        <strong>Title:</strong>{' '}
+                        {selectedDocument.title || 'Untitled'}
+                      </p>
+
+                      <p>
+                        <strong>Filename:</strong>{' '}
+                        {selectedDocument.original_filename || '—'}
+                      </p>
+
+                      <p>
+                        <strong>Document ID:</strong>{' '}
+                        {selectedDocument.id}
+                      </p>
+
+                      <p>
+                        <strong>Document status:</strong>{' '}
+                        {selectedDocument.status || '—'}
+                      </p>
+
+                      <p>
+                        <strong>Extraction status:</strong>{' '}
+                        <span
+                          className={`status-badge ${getExtractionStatusClass(
+                            selectedDocument.extraction_status
+                          )}`}
+                        >
+                          {selectedDocument.extraction_status || 'Unknown'}
+                        </span>
+                      </p>
+
+                      <p>
+                        <strong>Extracted characters:</strong>{' '}
+                        {selectedDocument.extracted_text?.length ?? 0}
+                      </p>
+
+                      <p>
+                        <strong>Extraction completed:</strong>{' '}
+                        {selectedDocument.extracted_at
+                          ? new Date(selectedDocument.extracted_at).toLocaleString()
+                          : '—'}
+                      </p>
+
+                      <p>
+                        <strong>Content type:</strong>{' '}
+                        {selectedDocument.content_type || '—'}
+                      </p>
+
+                      <p>
+                        <strong>Uploaded:</strong>{' '}
+                        {selectedDocument.created_at
+                          ? new Date(selectedDocument.created_at).toLocaleString()
+                          : '—'}
+                      </p>
+
+                      {selectedDocument.extraction_error && (
+                        <p role="alert">
+                          <strong>Extraction error:</strong>{' '}
+                          {selectedDocument.extraction_error}
+                        </p>
+                      )}
+
+                      <div style={{ marginTop: '24px' }}>
+                        <h3>Extracted text</h3>
+
+                        
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={!selectedDocument.extracted_text?.trim()}
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(
+                                selectedDocument.extracted_text
+                              )
+                              window.alert('Extracted text copied to clipboard.')
+                            } catch (error) {
+                              console.error('Failed to copy extracted text:', error)
+                              window.alert('Unable to copy text. Please select and copy it manually.')
+                            }
+                          }}
+                        >
+                          Copy extracted text
+                        </button>
+
+
+                        <div
+                          style={{
+                            whiteSpace: 'pre-wrap',
+                            overflowWrap: 'anywhere',
+                            maxHeight: '400px',
+                            overflowY: 'auto',
+                            padding: '16px',
+                            border: '1px solid #d9dfeb',
+                            borderRadius: '8px',
+                            background: '#f8fafc',
+                          }}
+                        >
+                          {selectedDocument.extracted_text?.trim()
+                            ? selectedDocument.extracted_text
+                            : 'No extracted text is available for this document.'}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              )}
+
+
               {isLoading ? (
                 <p style={{ padding: '24px' }}>Loading documents...</p>
               ) : apiError ? (
@@ -410,8 +615,10 @@ function App() {
                       <tr>
                         <th>DOCUMENT</th>
                         <th>STATUS</th>
+                        <th>EXTRACTION</th>
                         <th>UPLOADED</th>
                         <th>ID</th>
+                        <th>ACTION</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -421,7 +628,15 @@ function App() {
                             <strong>{document.title}</strong>
                             <p>{document.original_filename}</p>
                           </td>
-                          <td>{document.status}</td>
+                          <td>
+                            <span
+                              className={`status-badge ${getExtractionStatusClass(
+                                document.extraction_status
+                              )}`}
+                            >
+                              {document.extraction_status || 'Unknown'}
+                            </span>
+                          </td>
                           <td>
                             {document.created_at
                               ? new Date(document.created_at).toLocaleDateString()
@@ -429,6 +644,15 @@ function App() {
                           </td>
                           <td title={document.id}>
                             {document.id.slice(0, 8)}…
+                          </td>
+                          <td>
+                            <button
+                              className="secondary-button"
+                              type="button"
+                              onClick={() => handleViewDetails(document.id)}
+                            >
+                              View Details
+                            </button>
                           </td>
                         </tr>
                       ))}
