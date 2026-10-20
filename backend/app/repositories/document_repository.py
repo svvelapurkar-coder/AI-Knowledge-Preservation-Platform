@@ -3,7 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
-
+from app.models.document_chunk import DocumentChunk
 from app.models.document import Document
 
 
@@ -134,3 +134,65 @@ def get_document_statistics(db: Session) -> dict[str, int]:
         "failed": result.failed,
         "pending": result.pending,
     }
+
+def get_document_chunks(
+    db: Session,
+    document_id: UUID,
+) -> list[DocumentChunk]:
+    statement = (
+        select(DocumentChunk)
+        .where(DocumentChunk.document_id == document_id)
+        .order_by(DocumentChunk.chunk_index.asc())
+    )
+
+    return list(db.execute(statement).scalars().all())
+
+
+def replace_document_chunks(
+    db: Session,
+    *,
+    document_id: UUID,
+    chunks: list[str],
+) -> list[DocumentChunk]:
+    db.execute(
+        DocumentChunk.__table__.delete().where(
+            DocumentChunk.document_id == document_id
+        )
+    )
+
+    document_chunks = [
+        DocumentChunk(
+            document_id=document_id,
+            chunk_index=index,
+            chunk_text=chunk_text,
+        )
+        for index, chunk_text in enumerate(chunks)
+        if chunk_text.strip()
+    ]
+
+    db.add_all(document_chunks)
+    db.flush()
+
+    return document_chunks
+
+
+
+def delete_all_documents(db: Session) -> tuple[int, list[str]]:
+    """Delete all document records and return their count and stored file keys."""
+    documents = list(db.execute(select(Document)).scalars().all())
+
+    deleted_count = len(documents)
+
+    storage_keys = [
+        document.storage_key
+        for document in documents
+        if document.storage_key
+    ]
+
+    for document in documents:
+        db.delete(document)
+
+    db.flush()
+
+    return deleted_count, storage_keys
+

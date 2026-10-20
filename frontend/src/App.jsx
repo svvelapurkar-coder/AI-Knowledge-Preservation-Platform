@@ -19,11 +19,23 @@ function getExtractionStatusClass(status) {
 const navigation = [
   { label: 'Overview', icon: '◫' },
   { label: 'Documents', icon: '▤' },
+  { label: 'Chunks', icon: '▦' },
   { label: 'Upload documents', icon: '⇧' },
+  { label: 'Semantic Search', icon: '⌕' },
 ]
 
 function App() {
   
+  const [searchResults, setSearchResults] = useState([])
+  const [isSearching, setIsSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
+  const [hasSearched, setHasSearched] = useState(false)
+  const [selectedChunkDocumentId, setSelectedChunkDocumentId] = useState('')
+  const [documentChunks, setDocumentChunks] = useState([])
+  const [isLoadingChunks, setIsLoadingChunks] = useState(false)
+  const [isGeneratingChunks, setIsGeneratingChunks] = useState(false)
+  const [chunksError, setChunksError] = useState('')
+  const [chunksMessage, setChunksMessage] = useState('')
   const [apiStatus, setApiStatus] = useState('Checking connection...')
   const [documents, setDocuments] = useState([])
   const [isLoading, setIsLoading] = useState(true)
@@ -105,6 +117,51 @@ function App() {
     }
   }
   
+  async function handleSemanticSearch(event) {
+    event.preventDefault()
+
+    const query = searchQuery.trim()
+
+    if (!query) {
+      setSearchError('Enter a question or search phrase.')
+      setSearchResults([])
+      setHasSearched(false)
+      return
+    }
+
+    setIsSearching(true)
+    setSearchError('')
+    setSearchResults([])
+    setHasSearched(false)
+
+    try {
+      const params = new URLSearchParams({
+        q: query,
+        top_k: '5',
+      })
+
+      const response = await fetch(
+        `/api/documents/search/semantic?${params.toString()}`
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || `Search failed (HTTP ${response.status})`
+        )
+      }
+
+      setSearchResults(data)
+      setHasSearched(true)
+    } catch (error) {
+      console.error('Semantic search failed:', error)
+      setSearchError(error.message || 'Unable to perform semantic search.')
+    } finally {
+      setIsSearching(false)
+    }
+  }
+  
   async function handleViewDetails(documentId) {
     setIsLoadingDetails(true)
     setDetailsError('')
@@ -126,6 +183,76 @@ function App() {
       setIsLoadingDetails(false)
     }
   }
+  
+  async function handleLoadChunks(documentId) {
+    if (!documentId) {
+      setDocumentChunks([])
+      setChunksError('')
+      return
+    }
+
+    setSelectedChunkDocumentId(documentId)
+    setIsLoadingChunks(true)
+    setChunksError('')
+    setChunksMessage('')
+    setDocumentChunks([])
+
+    try {
+      const response = await fetch(
+        `/api/documents/${documentId}/chunks`
+      )
+
+      if (!response.ok) {
+        throw new Error(`Failed to load chunks (HTTP ${response.status})`)
+      }
+
+      const data = await response.json()
+      setDocumentChunks(data)
+    } catch (error) {
+      console.error('Failed to load document chunks:', error)
+      setChunksError(error.message || 'Unable to load document chunks.')
+    } finally {
+      setIsLoadingChunks(false)
+    }
+  }
+
+  async function handleGenerateChunks() {
+    if (!selectedChunkDocumentId) {
+      setChunksError('Please select a document first.')
+      return
+    }
+
+    setIsGeneratingChunks(true)
+    setChunksError('')
+    setChunksMessage('')
+
+    try {
+      const response = await fetch(
+        `/api/documents/${selectedChunkDocumentId}/chunks`,
+        { method: 'POST' }
+      )
+
+      const result = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        throw new Error(
+          result.detail || `Chunk generation failed (HTTP ${response.status})`
+        )
+      }
+
+      setChunksMessage(
+        `Successfully generated ${result.chunk_count} chunk(s).`
+      )
+
+      await handleLoadChunks(selectedChunkDocumentId)
+    } catch (error) {
+      console.error('Failed to generate document chunks:', error)
+      setChunksError(error.message || 'Unable to generate chunks.')
+    } finally {
+      setIsGeneratingChunks(false)
+    }
+  }
+
 
   async function handleUpload(event) {
       const file = event.target.files?.[0]
@@ -303,7 +430,9 @@ function App() {
                   ? 'Manage, preserve, and explore your organization’s knowledge in one place.'
                   : activePage === 'Documents'
                     ? 'Browse and manage your uploaded knowledge documents.'
-                    : 'Add documents to your knowledge preservation workspace.'}
+                    : activePage === 'Chunks'
+                      ? 'Generate and inspect LangChain text chunks.'
+                      : 'Add documents to your knowledge preservation workspace.'}
               </p>
             </div>
             <button
@@ -661,7 +790,231 @@ function App() {
                 </div>
               )}
             </section>
-          ) : (
+          
+          ) : activePage === 'Chunks' ? (
+            <section className="documents-panel secondary-page">
+              <div className="panel-header">
+                <div>
+                  <h2>Document chunks</h2>
+                  <p>
+                    Split extracted document text into smaller, searchable
+                    sections using LangChain.
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ padding: '0 24px 24px' }}>
+                <label htmlFor="chunk-document-select">
+                  Select a document
+                </label>
+
+                <select
+                  id="chunk-document-select"
+                  value={selectedChunkDocumentId}
+                  onChange={(event) => handleLoadChunks(event.target.value)}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    marginTop: '8px',
+                    padding: '12px',
+                    border: '1px solid #d9dfeb',
+                    borderRadius: '8px',
+                    font: 'inherit',
+                    background: '#fff',
+                  }}
+                >
+                  <option value="">Choose an uploaded document...</option>
+                  {documents.map((document) => (
+                    <option key={document.id} value={document.id}>
+                      {document.title || document.original_filename}
+                      {' — '}
+                      {document.original_filename}
+                    </option>
+                  ))}
+                </select>
+
+                <div style={{ marginTop: '16px' }}>
+                  <button
+                    className="primary-button"
+                    type="button"
+                    onClick={handleGenerateChunks}
+                    disabled={
+                      !selectedChunkDocumentId ||
+                      isGeneratingChunks ||
+                      isLoadingChunks
+                    }
+                  >
+                    {isGeneratingChunks
+                      ? 'Generating chunks...'
+                      : 'Generate / Regenerate chunks'}
+                  </button>
+                </div>
+
+                {chunksMessage && (
+                  <p className="upload-success" role="status">
+                    {chunksMessage}
+                  </p>
+                )}
+
+                {chunksError && (
+                  <p className="upload-error" role="alert">
+                    {chunksError}
+                  </p>
+                )}
+
+                {isLoadingChunks ? (
+                  <p style={{ marginTop: '24px' }}>Loading chunks...</p>
+                ) : selectedChunkDocumentId && !chunksError ? (
+                  <div style={{ marginTop: '24px' }}>
+                    <h3>
+                      Stored chunks ({documentChunks.length})
+                    </h3>
+
+                    {documentChunks.length === 0 ? (
+                      <p>
+                        No chunks found for this document. Select Generate /
+                        Regenerate chunks to create them.
+                      </p>
+                    ) : (
+                      <div
+                        style={{
+                          display: 'grid',
+                          gap: '16px',
+                          marginTop: '16px',
+                        }}
+                      >
+                        {documentChunks.map((chunk) => (
+                          <article
+                            key={chunk.chunk_index}
+                            style={{
+                              padding: '20px',
+                              border: '1px solid #d9dfeb',
+                              borderRadius: '10px',
+                              background: '#f8fafc',
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                gap: '12px',
+                                flexWrap: 'wrap',
+                                marginBottom: '12px',
+                              }}
+                            >
+                              <strong>
+                                Chunk {chunk.chunk_index}
+                              </strong>
+                              <span>
+                                {chunk.character_count} characters
+                              </span>
+                            </div>
+
+                            <div
+                              style={{
+                                whiteSpace: 'pre-wrap',
+                                overflowWrap: 'anywhere',
+                                lineHeight: 1.7,
+                              }}
+                            >
+                              {chunk.chunk_text}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </section>
+            
+          ) : activePage === 'Semantic Search' ? (
+                <section className="page-content">
+                  <div className="page-header">
+                    <h2>Semantic Search</h2>
+                    <p>
+                      Search your preserved knowledge by meaning, not just exact keywords.
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleSemanticSearch} className="search-form">
+                    <label htmlFor="semantic-search-query">
+                      Ask a question or enter a search phrase
+                    </label>
+
+                    <div className="search-input-row">
+                      <input
+                        id="semantic-search-query"
+                        type="text"
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="e.g. Explain database transaction recovery"
+                        maxLength={2000}
+                      />
+
+                      <button type="submit" disabled={isSearching}>
+                        {isSearching ? 'Searching...' : 'Search'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {searchError && (
+                    <p className="error-message" role="alert">
+                      {searchError}
+                    </p>
+                  )}
+
+                  {isSearching && <p>Searching your preserved knowledge...</p>}
+
+                  {hasSearched && !isSearching && (
+                    <div className="search-results">
+                      <h3>Search results ({searchResults.length})</h3>
+
+                      {searchResults.length === 0 ? (
+                        <p>No matching chunks were found.</p>
+                      ) : (
+                        searchResults.map((result, index) => (
+                          <article
+                            className="search-result-card"
+                            key={`${result.document_id}-${result.chunk_index}`}
+                          >
+                            <div className="search-result-header">
+                              <h4>Result {index + 1}</h4>
+                              <span>
+                                Similarity: {result.similarity.toFixed(4)}
+                              </span>
+                            </div>
+
+                            <div className="search-result-meta">
+                              <strong>Document:</strong>{' '}
+                              {result.document_title || 'Untitled document'}
+                            </div>
+
+                            <div className="search-result-meta">
+                              <strong>Original filename:</strong>{' '}
+                              {result.original_filename || 'Unavailable'}
+                            </div>
+
+                            <div className="search-result-meta">
+                              <strong>Document ID:</strong>{' '}
+                              {result.document_id}
+                            </div>
+
+                            <div className="search-result-meta">
+                              <strong>Chunk index:</strong>{' '}
+                              {result.chunk_index}
+                            </div>
+
+                            <p className="search-result-text">
+                              {result.chunk_text}
+                            </p>
+                          </article>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </section>
+              ) : (
             <section className="documents-panel secondary-page">
               <div className="panel-header">
                 <div>
