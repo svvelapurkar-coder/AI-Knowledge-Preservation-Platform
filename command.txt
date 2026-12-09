@@ -5,3 +5,6 @@ Frontend --> npm run dev
 alembic upgrade head
 alembic current
 docker exec knowledge_postgres psql -U knowledge_admin -d knowledge_platform -c "\dt"
+docker compose config
+docker compose up -d postgres
+docker ps
