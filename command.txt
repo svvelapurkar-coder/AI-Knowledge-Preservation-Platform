@@ -2,3 +2,6 @@ In backend --> .\venv\Scripts\Activate.ps1
 cd E:\AI-Knowledge-Preservation-Platform\backend
 main folder--> python -m uvicorn app.main:app --reload
 Frontend --> npm run dev
+alembic upgrade head
+alembic current
+docker exec knowledge_postgres psql -U knowledge_admin -d knowledge_platform -c "\dt"
